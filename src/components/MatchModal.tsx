@@ -70,7 +70,7 @@ function MatchModal({ referto, show, onClose, onChanged }: MatchModalProps) {
             </>
           ) : (
             <>
-              <button className="btn btn-sm btn-outline-danger" onClick={() => setConfirming(true)}>
+              <button className="btn btn-sm btn-outline-secondary" onClick={() => setConfirming(true)}>
                 Elimina
               </button>
               <button className="btn btn-sm btn-primary" onClick={() => setEditing(true)}>

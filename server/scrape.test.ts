@@ -7,35 +7,40 @@ const SAMPLE = [
   'IMPIANTO COMUNALE LOCALITA TORINO',
   'DURATA DELLA GARA',
   '1 Tempo Regolamentare',
-  "Recupero Indicato 2'",
+  'Tempo di Gioco 45\' 15:00 15:45',
+  "Recupero Indicato 2' 15:45 15:47",
+  'Intervallo 1/2 Tempo Regolamentare 15\' 15:47 16:02',
   '2 Tempo Regolamentare',
-  "Tempo Aggiuntivo 4'",
+  'Tempo di Gioco 45\' 16:02 16:47',
+  "Recupero Indicato 4' 16:47 16:51",
+  "Recupero Aggiuntivo 1' 16:51 16:52",
   'RISULTATO E RETI SEGNATE',
-  'Juventus 2',
+  // Come nei PDF reali l'estratto è in maiuscolo mentre l'intestazione è in forma leggibile.
+  'JUVENTUS 2',
   "[1T] 12' (R) [2T] 67'",
-  'Inter 1',
+  'INTER 1',
   "[2T] 80'",
   '(d.t.r.)',
   'TIRI DI RIGORE',
-  'Juventus S S N',
-  'Inter S N N',
+  'JUVENTUS S S N',
+  'INTER S N N',
   'SOSTITUZIONI',
   'TEMPO MINUTO ESCE ENTRA',
-  'Juventus',
+  'JUVENTUS',
   "1 Tempo Regolamentare 60' 10 - ROSSI MARIO 9 - BIANCHI LUCA",
-  'Inter',
+  'INTER',
   "2 Tempo Regolamentare 70' 7 - VERDI ANNA 11 - NERI PAOLO",
   'AMMONIZIONE CALCIATORI',
   'TEMPO MINUTO NOME',
-  'Juventus',
+  'JUVENTUS',
   "1 Tempo Regolamentare 25' 5 - ROSSI MARIO",
   '[FALLO IMPRUDENTE] commette un fallo',
   'AMMONIZIONE DIRIGENTI',
-  'Inter',
+  'INTER',
   "2 Tempo Regolamentare 55' ALLENATORE - VERDI ANNA",
   '[PROTESTE] protesta con parole',
   'ESPULSIONE CALCIATORI',
-  'Juventus',
+  'JUVENTUS',
   "2 Tempo Regolamentare 75' 8 - BIANCHI LUCA",
   '[GRAVE FALLOSITA] condotta violenta',
   'ESPULSIONE DIRIGENTI',
@@ -138,6 +143,54 @@ describe('parseText', () => {
         tipo_soggetto: 'giocatore',
       },
     ])
+  })
+
+  it('riconosce le squadre anche con nomi che contengono numeri o la lettera S', () => {
+    const text = [
+      'CAMPIONATO PROMOZIONE GIRONE A',
+      'GARA DRO CAVEDINE CALCIO 2022 - SACCO S. GIORGIO DATA 30/08/2026 ORARIO 16:00',
+      'RISULTATO E RETI SEGNATE',
+      'DRO CAVEDINE CALCIO 2022 1',
+      "[2T] 16'",
+      'SACCO S. GIORGIO 2',
+      "[1T] 30' [2T] 45 + 2' (R)",
+      '(d.t.r.)',
+      'TIRI DI RIGORE',
+      'DRO CAVEDINE CALCIO 2022 S N S N',
+      'SACCO S. GIORGIO S S S N',
+    ].join('\n')
+    const result = parseText(text)
+    expect(result).toMatchObject({
+      squadra_di_casa: 'Dro cavedine calcio 2022',
+      squadra_ospite: 'Sacco s. giorgio',
+      gol_casa: 1,
+      gol_ospite: 2,
+      penalty_shootout: true,
+      rigori_casa: 2,
+      rigori_ospite: 3,
+    })
+    expect(result.goals).toEqual([
+      { nome_squadra: 'Dro cavedine calcio 2022', squadra_casa: true, tempo: '2T', minuto: '16', rigore: false },
+      { nome_squadra: 'Sacco s. giorgio', squadra_casa: false, tempo: '1T', minuto: '30', rigore: false },
+      { nome_squadra: 'Sacco s. giorgio', squadra_casa: false, tempo: '2T', minuto: '45+2', rigore: true },
+    ])
+  })
+
+  it('preferisce il recupero indicato al tempo aggiuntivo e usa il fallback se manca', () => {
+    const text = [
+      'CAMPIONATO SERIE C/2 CALCIO A 5 GIRONE A',
+      'GARA ALTOPIANO PAGANELLA - ALDENO DATA 25/09/2026 ORARIO 21:30',
+      'RISULTATO E RETI SEGNATE',
+      'ALTOPIANO PAGANELLA 1',
+      "[1T] 5'",
+      'ALDENO 0',
+      'DURATA DELLA GARA',
+      '1 Tempo Regolamentare Tempo di Gioco 30\' 21:30 22:00',
+      "Tempo Aggiuntivo 2' 22:00 22:02",
+      '2 Tempo Regolamentare Tempo di Gioco 30\' 22:12 22:42',
+      "Tempo Aggiuntivo 3' 22:42 22:45",
+    ].join('\n')
+    expect(parseText(text)).toMatchObject({ recupero_1t: "2'", recupero_2t: "3'" })
   })
 
   it('calcola la stagione anche per le partite di gennaio', () => {

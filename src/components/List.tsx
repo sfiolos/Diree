@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { Referto } from '../types.ts'
 import { downloadBackup, restoreBackup } from '../api.ts'
 import { downloadCsv } from '../lib/csv.ts'
+import { formatDate } from '../lib/format.ts'
 import MatchModal from './MatchModal.tsx'
 import StatsModal from './StatsModal.tsx'
 
@@ -10,7 +11,40 @@ interface ListProps {
   onChanged: () => void
 }
 
-type SortField = 'data' | 'created_at' | 'categoria'
+type SortValue =
+  | 'data_desc'
+  | 'data_asc'
+  | 'created_desc'
+  | 'created_asc'
+  | 'categoria_asc'
+  | 'categoria_desc'
+
+const SORT_OPTIONS: Array<{ value: SortValue; label: string }> = [
+  { value: 'data_desc', label: 'Data: decrescente' },
+  { value: 'data_asc', label: 'Data: crescente' },
+  { value: 'created_desc', label: 'Inserimento: decrescente' },
+  { value: 'created_asc', label: 'Inserimento: crescente' },
+  { value: 'categoria_asc', label: 'Categoria: A–Z' },
+  { value: 'categoria_desc', label: 'Categoria: Z–A' },
+]
+
+function compareReferti(a: Referto, b: Referto, sort: SortValue): number {
+  const [field, dir] = sort.split('_') as ['data' | 'created' | 'categoria', 'asc' | 'desc']
+  if (field === 'categoria') {
+    const av = (a.categoria || '').trim()
+    const bv = (b.categoria || '').trim()
+    if (!av || !bv) {
+      if (!av && !bv) return 0
+      return av ? -1 : 1
+    }
+    const cmp = av.localeCompare(bv, 'it', { sensitivity: 'base' })
+    return dir === 'asc' ? cmp : -cmp
+  }
+  const av = field === 'data' ? a.data || '' : a.created_at || ''
+  const bv = field === 'data' ? b.data || '' : b.created_at || ''
+  const cmp = av < bv ? -1 : av > bv ? 1 : 0
+  return dir === 'asc' ? cmp : -cmp
+}
 
 function CategoriaFilter({
   options,
@@ -78,11 +112,11 @@ function List({ referti, onChanged }: ListProps) {
   const [fSquadra, setFSquadra] = useState('')
   const [fFrom, setFFrom] = useState('')
   const [fTo, setFTo] = useState('')
-  const [sort, setSort] = useState<SortField>('data')
-  const [asc, setAsc] = useState(false)
+  const [sort, setSort] = useState<SortValue>('data_desc')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [detailId, setDetailId] = useState<string | null>(null)
   const [showStats, setShowStats] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const [dataMsg, setDataMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
   const backupInputRef = useRef<HTMLInputElement>(null)
 
@@ -106,13 +140,8 @@ function List({ referti, onChanged }: ListProps) {
       }
       return true
     })
-    const dir = asc ? 1 : -1
-    return rows.sort((a, b) => {
-      const av = a[sort] ?? ''
-      const bv = b[sort] ?? ''
-      return av < bv ? -1 * dir : av > bv ? 1 * dir : 0
-    })
-  }, [referti, fCategorie, fSquadra, fFrom, fTo, sort, asc])
+    return rows.sort((a, b) => compareReferti(a, b, sort))
+  }, [referti, fCategorie, fSquadra, fFrom, fTo, sort])
 
   const detailReferto = detailId ? referti.find((r) => r.id === detailId) : undefined
   const selectedReferti = referti.filter((r) => selected.has(r.id))
@@ -137,9 +166,22 @@ function List({ referti, onChanged }: ListProps) {
     setFTo('')
   }
 
-  const handleCsvExport = () => {
+  const handleExport = async (kind: 'csv' | 'pdf-minimal' | 'pdf-full') => {
+    setExportOpen(false)
+    setDataMsg(null)
     const date = new Date().toISOString().slice(0, 10)
-    downloadCsv(filtered, `diree-partite-${date}.csv`)
+    try {
+      if (kind === 'csv') {
+        downloadCsv(filtered, `diree-partite-${date}.csv`)
+      } else {
+        // jsPDF viene caricato solo al momento dell'esportazione per non
+        // appesantire il bundle iniziale dell'app.
+        const { downloadMatchesPdf } = await import('../lib/pdf.ts')
+        downloadMatchesPdf(filtered, kind === 'pdf-minimal' ? 'minimal' : 'full')
+      }
+    } catch (e) {
+      setDataMsg({ kind: 'error', text: e instanceof Error ? e.message : "Errore durante l'esportazione." })
+    }
   }
 
   const handleBackupExport = async () => {
@@ -192,11 +234,11 @@ function List({ referti, onChanged }: ListProps) {
               <label className="form-label small mb-1">Categoria</label>
               <CategoriaFilter options={categorie} selected={fCategorie} onChange={setFCategorie} />
             </div>
-            <div className="col-6 col-sm-4 col-lg-2">
+            <div className="col-6 col-sm-6 col-lg-2">
               <label className="form-label small mb-1">Squadra</label>
               <input className="form-control form-control-sm" value={fSquadra} onChange={(e) => setFSquadra(e.target.value)} />
             </div>
-            <div className="col-6 col-sm-4 col-lg-2">
+            <div className="col-6 col-sm-6 col-lg-2">
               <label className="form-label small mb-1">Dal</label>
               <input
                 className="form-control form-control-sm"
@@ -205,7 +247,7 @@ function List({ referti, onChanged }: ListProps) {
                 onChange={(e) => setFFrom(e.target.value)}
               />
             </div>
-            <div className="col-6 col-sm-4 col-lg-2">
+            <div className="col-6 col-sm-6 col-lg-2">
               <label className="form-label small mb-1">Al</label>
               <input
                 className="form-control form-control-sm"
@@ -214,77 +256,129 @@ function List({ referti, onChanged }: ListProps) {
                 onChange={(e) => setFTo(e.target.value)}
               />
             </div>
-            <div className="col-6 col-sm-4 col-lg-2">
+            <div className="col-6 col-sm-6 col-lg-3">
               <label className="form-label small mb-1">Ordina per</label>
-              <select className="form-select form-select-sm" value={sort} onChange={(e) => setSort(e.target.value as SortField)}>
-                <option value="data">Data</option>
-                <option value="created_at">Inserimento</option>
-                <option value="categoria">Categoria</option>
+              <select
+                className="form-select form-select-sm"
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortValue)}
+              >
+                {SORT_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
               </select>
             </div>
-            <div className="col-6 col-sm-2 col-lg-1">
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-secondary w-100"
-                title={asc ? 'Ordinamento crescente' : 'Ordinamento decrescente'}
-                onClick={() => setAsc((v) => !v)}
-              >
-                {asc ? '↑' : '↓'}
+          </div>
+          {hasActiveFilters && (
+            <div className="mt-2">
+              <button type="button" className="btn btn-link btn-sm p-0 text-decoration-none text-secondary" onClick={resetFilters}>
+                Cancella filtri
               </button>
             </div>
+          )}
+        </div>
+      </div>
+
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <div className="small text-muted">
+          {filtered.length} {filtered.length === 1 ? 'partita' : 'partite'}
+          {hasActiveFilters ? ` su ${referti.length}` : ''}
+          {selectedReferti.length > 0 ? ` · ${selectedReferti.length} selezionate` : ''}
+        </div>
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          {dataMsg && (
+            <span className={`small ${dataMsg.kind === 'success' ? 'text-success' : 'text-danger'}`}>{dataMsg.text}</span>
+          )}
+          <div className="export-menu">
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              aria-haspopup="menu"
+              aria-expanded={exportOpen}
+              onClick={() => setExportOpen((v) => !v)}
+            >
+              Esporta <span className="small ms-1">▾</span>
+            </button>
+            {exportOpen && (
+              <>
+                <div className="dropdown-backdrop" onClick={() => setExportOpen(false)} />
+                <div className="export-menu-panel" role="menu">
+                  <div className="export-menu-heading">
+                    Partite visualizzate ({filtered.length})
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="export-menu-item"
+                    disabled={filtered.length === 0}
+                    onClick={() => void handleExport('csv')}
+                  >
+                    <span className="fw-semibold">Esporta CSV</span>
+                    <span className="export-menu-desc">Per Excel o Fogli Google</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="export-menu-item"
+                    disabled={filtered.length === 0}
+                    onClick={() => void handleExport('pdf-minimal')}
+                  >
+                    <span className="fw-semibold">Esporta PDF sintetico</span>
+                    <span className="export-menu-desc">Elenco compatto: data, partita, risultato, categoria</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="export-menu-item"
+                    disabled={filtered.length === 0}
+                    onClick={() => void handleExport('pdf-full')}
+                  >
+                    <span className="fw-semibold">Esporta PDF completo</span>
+                    <span className="export-menu-desc">Tutti i referti: goal, sostituzioni e sanzioni</span>
+                  </button>
+                  <div className="export-menu-divider" />
+                  <div className="export-menu-heading">Backup dati</div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="export-menu-item"
+                    onClick={() => {
+                      setExportOpen(false)
+                      void handleBackupExport()
+                    }}
+                  >
+                    <span className="fw-semibold">Scarica backup JSON</span>
+                    <span className="export-menu-desc">Copia completa di tutti i referti</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="export-menu-item"
+                    onClick={() => {
+                      setExportOpen(false)
+                      backupInputRef.current?.click()
+                    }}
+                  >
+                    <span className="fw-semibold">Ripristina backup…</span>
+                    <span className="export-menu-desc">Sostituisce i dati attuali con un file di backup</span>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
-          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
-            <div>
-              {hasActiveFilters && (
-                <button type="button" className="btn btn-link btn-sm p-0 text-decoration-none text-secondary" onClick={resetFilters}>
-                  Cancella filtri
-                </button>
-              )}
-            </div>
-            <div className="d-flex flex-wrap align-items-center gap-2">
-              {dataMsg && (
-                <span className={`small ${dataMsg.kind === 'success' ? 'text-success' : 'text-danger'}`}>{dataMsg.text}</span>
-              )}
-              <div className="btn-group" role="group" aria-label="Esporta e backup">
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline-secondary"
-                  title="Esporta le partite visualizzate in CSV"
-                  onClick={handleCsvExport}
-                  disabled={filtered.length === 0}
-                >
-                  Esporta CSV
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline-secondary"
-                  title="Scarica un backup JSON di tutti i referti"
-                  onClick={() => void handleBackupExport()}
-                >
-                  Backup JSON
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline-secondary"
-                  title="Ripristina un backup JSON (sovrascrive i dati attuali)"
-                  onClick={() => backupInputRef.current?.click()}
-                >
-                  Ripristina backup
-                </button>
-              </div>
-              <input
-                ref={backupInputRef}
-                type="file"
-                accept="application/json,.json"
-                className="d-none"
-                onChange={(e) => {
-                  const f = e.target.files?.[0]
-                  if (f) void handleBackupFile(f)
-                  if (backupInputRef.current) backupInputRef.current.value = ''
-                }}
-              />
-            </div>
-          </div>
+          <input
+            ref={backupInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="d-none"
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) void handleBackupFile(f)
+              if (backupInputRef.current) backupInputRef.current.value = ''
+            }}
+          />
         </div>
       </div>
 
@@ -327,7 +421,7 @@ function List({ referti, onChanged }: ListProps) {
                         aria-label={`Seleziona ${r.squadra_di_casa} vs ${r.squadra_ospite}`}
                       />
                     </td>
-                    <td>{r.data || '—'}</td>
+                    <td>{formatDate(r.data) || '—'}</td>
                     <td>
                       {r.squadra_di_casa || '—'} vs {r.squadra_ospite || '—'}
                     </td>
@@ -345,20 +439,19 @@ function List({ referti, onChanged }: ListProps) {
 
       <div className="stats-fab">
         <span className="stats-fab-note text-muted small">
-          {selectedReferti.length === 0 ? (
-            'Seleziona una o più partite per calcolarne le statistiche'
-          ) : (
-            'Statistiche delle partite selezionate'
-          )}
+          {selectedReferti.length === 0
+            ? 'Seleziona una o più partite per calcolarne le statistiche'
+            : `Statistiche delle ${selectedReferti.length === 1 ? 'partita selezionata' : `${selectedReferti.length} partite selezionate`}`}
         </span>
         <button
           type="button"
-          className="btn btn-primary rounded-circle stats-fab-btn"
+          className="btn btn-primary stats-fab-btn"
           title="Mostra statistiche per le partite selezionate"
           disabled={selectedReferti.length === 0}
           onClick={() => setShowStats(true)}
         >
-          Σ
+          <span aria-hidden="true">Σ</span> Statistiche
+          {selectedReferti.length > 0 ? ` (${selectedReferti.length})` : ''}
         </button>
       </div>
 

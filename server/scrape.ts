@@ -207,19 +207,32 @@ function extractGoals(line: string, team: string, isHome: boolean): ScrapedGoal[
   return out
 }
 
+// Nel testo estratto dal PDF i nomi delle squadre sono in maiuscolo, mentre
+// l'intestazione della gara li riporta in forma leggibile: il confronto tra i
+// due deve ignorare maiuscole/minuscole e spazi multipli.
+function normalizeName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toUpperCase()
+}
+
+function findTeamLine(lines: string[], name: string): number {
+  const target = normalizeName(name)
+  if (!target) return -1
+  return lines.findIndex((l) => {
+    const up = normalizeName(l)
+    return up === target || up.startsWith(`${target} `)
+  })
+}
+
 function parseResults(lines: string[], homeName: string, awayName: string): ScrapedReferto {
   const sl = section(lines, 'risultato')
   const hasDtr = sl.some((l) => /\(d\.t\.r\.\)/i.test(l))
 
-  const nameIdx = (name: string) =>
-    sl.findIndex((l) => l === name || l.startsWith(`${name} `))
-
-  const hi = nameIdx(homeName)
-  const ai = nameIdx(awayName)
+  const hi = findTeamLine(sl, homeName)
+  const ai = findTeamLine(sl, awayName)
 
   const goals: ScrapedGoal[] = []
 
-  const parseTeam = (idx: number, isHome: boolean): number => {
+  const parseTeam = (idx: number, isHome: boolean, headerName: string): number => {
     const nameLine = sl[idx] ?? ''
     const trailing = nameLine.match(/(\d+)\s*$/)
     let gol = 0
@@ -229,16 +242,17 @@ function parseResults(lines: string[], homeName: string, awayName: string): Scra
       const prev = sl[idx - 1]?.trim() ?? ''
       if (/^\d+$/.test(prev)) gol = Number(prev)
     }
-    const end = isHome ? ai : sl.length
+    const teamForGoals = headerName || sentenceCase(nameLine.replace(/\s+\d+\s*$/, '').trim())
+    const end = isHome && idx < ai ? ai : sl.length
     for (let j = idx + 1; j < end; j++) {
-      if (sl[j].includes('[')) goals.push(...extractGoals(sl[j], nameLine.replace(/\s*\d+\s*$/, '').trim(), isHome))
+      if (sl[j].includes('[')) goals.push(...extractGoals(sl[j], teamForGoals, isHome))
     }
     return gol
   }
 
   return {
-    gol_casa: hi >= 0 ? parseTeam(hi, true) : 0,
-    gol_ospite: ai >= 0 ? parseTeam(ai, false) : 0,
+    gol_casa: hi >= 0 ? parseTeam(hi, true, homeName) : 0,
+    gol_ospite: ai >= 0 ? parseTeam(ai, false, awayName) : 0,
     penalty_shootout: hasDtr,
     goals,
   }
@@ -247,8 +261,16 @@ function parseResults(lines: string[], homeName: string, awayName: string): Scra
 function parseTiriDiRigore(lines: string[], homeName: string, awayName: string): Pick<ScrapedReferto, 'rigori_casa' | 'rigori_ospite'> {
   const sl = section(lines, 'rigori')
   const count = (name: string): number => {
-    const l = sl.find((x) => x === name || x.startsWith(`${name} `))
-    return l ? (l.match(/S/g) ?? []).length : 0
+    const idx = findTeamLine(sl, name)
+    if (idx < 0) return 0
+    // Rimuove il nome della squadra (che può contenere la lettera S) e conta
+    // solo i tiri calciati con successo, gestendo sia "S S N" sia "SSN".
+    const rest = normalizeName(sl[idx]).slice(normalizeName(name).length)
+    let successes = 0
+    for (const token of rest.split(/\s+/)) {
+      if (/^[SN]+$/.test(token)) successes += (token.match(/S/g) ?? []).length
+    }
+    return successes
   }
   return { rigori_casa: count(homeName), rigori_ospite: count(awayName) }
 }
@@ -258,16 +280,22 @@ function parseDurata(lines: string[]): Pick<ScrapedReferto, 'recupero_1t' | 'rec
   let half = ''
   let recupero_1t = ''
   let recupero_2t = ''
+  const fromIndicato: Record<string, boolean> = {}
   for (const l of sl) {
     const hm = l.match(/^(\d)\s*Tempo\s+Regolamentare/i)
     if (hm) half = hm[1]
-    if (/Recupero Indicato|Tempo Aggiuntivo/i.test(l)) {
-      const mm = l.match(/(\d+)\s*'/)
-      if (mm && half) {
-        const v = `${mm[1]}'`
-        if (half === '1') recupero_1t = v
-        else if (half === '2') recupero_2t = v
-      }
+    const indicato = /Recupero Indicato/i.test(l)
+    const fallback = /Recupero Aggiuntivo|Tempo Aggiuntivo/i.test(l)
+    if (!indicato && !fallback) continue
+    const mm = l.match(/(\d+)\s*'/)
+    if (!mm || (half !== '1' && half !== '2')) continue
+    const key = half === '1' ? '1t' : '2t'
+    // Il recupero "Indicato" è il dato principale; il tempo aggiuntivo viene
+    // usato solo se il PDF non riporta alcun recupero indicato per quel tempo.
+    if (indicato || !fromIndicato[key]) {
+      if (key === '1t') recupero_1t = `${mm[1]}'`
+      else recupero_2t = `${mm[1]}'`
+      if (indicato) fromIndicato[key] = true
     }
   }
   return { recupero_1t, recupero_2t }

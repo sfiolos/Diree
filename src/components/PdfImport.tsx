@@ -92,7 +92,7 @@ function PdfImport({ onImported }: PdfImportProps) {
             <h5 className="card-title mb-3">PDF selezionati</h5>
             <p className="card-text text-muted small mb-4">
               Carica uno o più referti in formato PDF generati automaticamente da Sinfonia4you. I file vengono
-              aggiunti alla coda e non elaborati finché non premi «Elabora».
+              aggiunti alla coda e non elaborati finché non premi «Elabora PDF».
             </p>
 
             <input
@@ -131,7 +131,7 @@ function PdfImport({ onImported }: PdfImportProps) {
               onClick={() => void handleProcess()}
               disabled={pool.length === 0 || busy}
             >
-              {busy ? 'Elaborazione in corso…' : `Elabora ${pool.length > 0 ? `(${pool.length})` : ''}`}
+              {busy ? 'Elaborazione in corso…' : `Elabora PDF ${pool.length > 0 ? `(${pool.length})` : ''}`}
             </button>
             {error && <p className="text-danger mt-2 mb-0">{error}</p>}
           </div>
@@ -151,7 +151,7 @@ function PdfImport({ onImported }: PdfImportProps) {
             </div>
             {busy && <p className="text-muted mb-0">Elaborazione in corso…</p>}
             {!busy && results.length === 0 && (
-              <p className="text-muted mb-0">Nessun risultato. Premi «Elabora» per processare i PDF in coda.</p>
+              <p className="text-muted mb-0">Nessun risultato. Premi «Elabora PDF» per processare i PDF in coda.</p>
             )}
             {!busy && results.length > 0 && (
               <ul className="list-group">

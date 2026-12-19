@@ -1,4 +1,5 @@
 import type { Referto } from '../types.ts'
+import { formatDate } from '../lib/format.ts'
 
 interface DetailProps {
   referto: Referto | undefined
@@ -9,7 +10,25 @@ function Detail({ referto }: DetailProps) {
     return <p className="text-muted mb-0">Referto non trovato.</p>
   }
 
-  const meta = [referto.data, referto.orario, referto.localita].filter(Boolean).join(' · ')
+  const meta = [formatDate(referto.data), referto.orario, referto.localita].filter(Boolean).join(' · ')
+  const subsGroups = [
+    {
+      key: 'home',
+      name:
+        referto.squadra_di_casa ||
+        referto.sostituzioni.find((s) => s.squadra_casa)?.nome_squadra ||
+        'Squadra di casa',
+      items: referto.sostituzioni.filter((s) => s.squadra_casa),
+    },
+    {
+      key: 'away',
+      name:
+        referto.squadra_ospite ||
+        referto.sostituzioni.find((s) => !s.squadra_casa)?.nome_squadra ||
+        'Squadra ospite',
+      items: referto.sostituzioni.filter((s) => !s.squadra_casa),
+    },
+  ].filter((g) => g.items.length > 0)
 
   return (
     <div>
@@ -96,34 +115,37 @@ function Detail({ referto }: DetailProps) {
         {referto.sostituzioni.length === 0 ? (
           <p className="text-muted small mb-0">Nessuna sostituzione.</p>
         ) : (
-          <div className="table-responsive">
-            <table className="table detail-table">
-              <thead>
-                <tr>
-                  <th>Squadra</th>
-                  <th>Tempo</th>
-                  <th>Minuto</th>
-                  <th>Esce</th>
-                  <th>Entra</th>
-                </tr>
-              </thead>
-              <tbody>
-                {referto.sostituzioni.map((s, i) => (
-                  <tr key={i}>
-                    <td>{s.nome_squadra}</td>
-                    <td>{s.tempo}</td>
-                    <td>{s.minuto}</td>
-                    <td>
-                      {s.esce_numero} {s.esce_nome}
-                    </td>
-                    <td>
-                      {s.entra_numero} {s.entra_nome}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          subsGroups.map((group) => (
+            <div className="subs-group" key={group.key}>
+              <div className="subs-team">{group.name}</div>
+              <div className="table-responsive">
+                <table className="table detail-table">
+                  <thead>
+                    <tr>
+                      <th>Tempo</th>
+                      <th>Minuto</th>
+                      <th>Esce</th>
+                      <th>Entra</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {group.items.map((s, i) => (
+                      <tr key={i}>
+                        <td>{s.tempo}</td>
+                        <td>{s.minuto}</td>
+                        <td>
+                          {s.esce_numero} {s.esce_nome}
+                        </td>
+                        <td>
+                          {s.entra_numero} {s.entra_nome}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ))
         )}
       </section>
 
