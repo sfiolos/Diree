@@ -21,7 +21,7 @@ const COLUMNS = [
 function escapeCell(value: unknown): string {
   if (value === null || value === undefined) return ''
   const s = String(value)
-  return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  return /[",;\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
 export function toCsv(referti: Referto[]): string {

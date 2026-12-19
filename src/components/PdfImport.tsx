@@ -6,9 +6,15 @@ interface PdfImportProps {
   onImported: () => void
 }
 
+const MAX_BATCH = 20
+
 interface PoolItem {
   key: string
   file: File
+}
+
+function fileKey(file: File): string {
+  return `${file.name}-${file.size}-${file.lastModified}`
 }
 
 function statusLabel(item: BatchItem): string {
@@ -32,13 +38,22 @@ function PdfImport({ onImported }: PdfImportProps) {
   const addFiles = (files: FileList | null) => {
     const list = Array.from(files ?? [])
     if (list.length === 0) return
-    setPool((prev) => {
-      const existing = new Set(prev.map((p) => p.file.name))
-      const fresh = list
-        .filter((f) => !existing.has(f.name))
-        .map((f) => ({ key: `${f.name}-${f.lastModified}`, file: f }))
-      return [...prev, ...fresh]
-    })
+    const existing = new Set(pool.map((p) => p.key))
+    const fresh: PoolItem[] = []
+    let limited = false
+    for (const f of list) {
+      const key = fileKey(f)
+      if (existing.has(key)) continue
+      if (pool.length + fresh.length >= MAX_BATCH) {
+        limited = true
+        break
+      }
+      existing.add(key)
+      fresh.push({ key, file: f })
+    }
+    if (fresh.length > 0) setPool((prev) => [...prev, ...fresh])
+    if (limited) setError(`Puoi elaborare al massimo ${MAX_BATCH} PDF per volta.`)
+    else if (fresh.length > 0) setError('')
     if (inputRef.current) inputRef.current.value = ''
   }
 

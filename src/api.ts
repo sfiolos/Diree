@@ -68,6 +68,7 @@ export function scrapePdfBatch(files: File[]): Promise<BatchResult> {
 
 export interface BackupResult {
   restored: number
+  previousSaved?: boolean
 }
 
 export function restoreBackup(file: File): Promise<BackupResult> {

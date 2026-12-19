@@ -158,8 +158,13 @@ function List({ referti, onChanged }: ListProps) {
       return
     }
     try {
-      const { restored } = await restoreBackup(file)
-      setDataMsg({ kind: 'success', text: `Backup ripristinato: ${restored} referti.` })
+      const { restored, previousSaved } = await restoreBackup(file)
+      setDataMsg({
+        kind: 'success',
+        text: previousSaved
+          ? `Backup ripristinato: ${restored} referti. I dati precedenti sono stati salvati in data/referti.pre-restore.json.`
+          : `Backup ripristinato: ${restored} referti.`,
+      })
       onChanged()
     } catch (e) {
       setDataMsg({ kind: 'error', text: e instanceof Error ? e.message : 'Errore durante il ripristino.' })

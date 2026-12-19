@@ -13,7 +13,7 @@ Tutto resta **in locale**: i dati vivono in un file JSON sul tuo computer, nessu
 - **Elenco e dettaglio**: lista filtrabile per categoria, squadra e intervallo di date, con vista dettaglio e modifica
 - **Statistiche**: gol, cartellini e motivi di sanzione, calcolati sulle partite selezionate
 - **Esporta CSV**: esporta la lista visualizzata (rispetta i filtri attivi) per fogli di calcolo
-- **Backup JSON**: scarica un backup completo di tutti i dati e ripristinalo quando vuoi
+- **Backup JSON**: scarica un backup completo di tutti i dati e ripristinalo quando vuoi (prima del ripristino viene salvata una copia dei dati correnti)
 
 ---
 
@@ -57,10 +57,12 @@ L'app è disponibile su **http://localhost:4000**.
 
 ## I tuoi dati
 
-- I referti vengono salvati in **`data/referti.json`**, accanto al progetto.
+- I referti vengono salvati in **`data/referti.json`**, accanto al progetto. Per usare un'altra cartella, imposta la variabile d'ambiente `DIREE_DATA_DIR`.
 - La cartella `data/` è nel `.gitignore`: i tuoi dati **non finiranno mai nel repository**.
 - Al primo avvio il file viene creato automaticamente — non serve configurare nulla.
-- **Backup**: dal tab «Le mie partite», premi «Backup JSON» per scaricare una copia completa. «Ripristina backup» ricarica quel file (sovrascrive i dati attuali, con conferma).
+- Ogni scrittura è **atomica** (file temporaneo + rinomina) e i dati vengono validati prima di essere salvati.
+- Se il file dati è danneggiato o non valido, Diree mostra un errore e **non lo sovrascrive**: nessuna lista vuota silenziosa che cancellerebbe i dati al salvataggio successivo.
+- **Backup**: dal tab «Le mie partite», premi «Backup JSON» per scaricare una copia completa. «Ripristina backup» ricarica quel file (sovrascrive i dati attuali, con conferma) dopo aver salvato i dati precedenti in `data/referti.pre-restore.json`.
 - Per spostarti su un altro computer, copia `data/referti.json` — è l'unico file che conta. Puoi anche copiarlo a mano invece di usare l'esportazione.
 
 > ⚠️ Non essendoci cloud, il backup è la tua unica rete di sicurezza. Scarica periodicamente il JSON.
@@ -73,11 +75,14 @@ L'app è disponibile su **http://localhost:4000**.
 Diree/
 ├── src/                 Frontend React + TypeScript (Vite)
 │   ├── components/      Form, lista, dettaglio, statistiche, import PDF
-│   └── lib/             Statistiche, esportazione CSV
+│   └── lib/             Statistiche, esportazione CSV e relativi test
 ├── server/
-│   ├── server.ts        Backend Express: API referti, scrape, backup
-│   ├── storage.ts       Lettura/scrittura di data/referti.json
-│   └── scrape.ts        Estrazione dei campi dai PDF (pdf-parse)
+│   ├── server.ts        Avvio del server (porta 4000)
+│   ├── app.ts           API Express: referti, scrape, backup
+│   ├── storage.ts       Lettura/scrittura atomica di data/referti.json
+│   ├── validation.ts    Validazione di referti, input e backup
+│   ├── scrape.ts        Estrazione dei campi dai PDF (pdf-parse)
+│   └── *.test.ts        Test di API, storage, validazione e parser PDF
 └── data/referti.json    I tuoi dati (creato al primo avvio, non nel repo)
 ```
 
@@ -100,6 +105,7 @@ Diree/
 ## Sviluppo
 
 ```bash
+npm test        # test automatici (Vitest)
 npm run lint    # controlli ESLint
 npm run build   # type-check + build di produzione
 ```
