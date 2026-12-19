@@ -281,12 +281,7 @@ function List({ referti, onChanged }: ListProps) {
         </div>
       </div>
 
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-        <div className="small text-muted">
-          {filtered.length} {filtered.length === 1 ? 'partita' : 'partite'}
-          {hasActiveFilters ? ` su ${referti.length}` : ''}
-          {selectedReferti.length > 0 ? ` · ${selectedReferti.length} selezionate` : ''}
-        </div>
+      <div className="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-2">
         <div className="d-flex flex-wrap align-items-center gap-2">
           {dataMsg && (
             <span className={`small ${dataMsg.kind === 'success' ? 'text-success' : 'text-danger'}`}>{dataMsg.text}</span>

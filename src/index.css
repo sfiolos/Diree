@@ -223,11 +223,11 @@ body {
   vertical-align: middle;
 }
 
-.subs-group + .subs-group {
+.detail-group + .detail-group {
   margin-top: 14px;
 }
 
-.subs-team {
+.detail-group-team {
   font-size: 0.85rem;
   font-weight: 600;
   color: #333;

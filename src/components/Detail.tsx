@@ -5,30 +5,40 @@ interface DetailProps {
   referto: Referto | undefined
 }
 
+interface TeamGroup<T> {
+  key: 'home' | 'away'
+  name: string
+  items: T[]
+}
+
+/**
+ * Raggruppa gli eventi della partita per squadra (prima la squadra di casa,
+ * poi quella ospite), mantenendo l'ordine originale degli eventi.
+ */
+function groupByTeam<T extends { squadra_casa: boolean; nome_squadra: string }>(
+  referto: Referto,
+  items: T[],
+): TeamGroup<T>[] {
+  const homeName =
+    referto.squadra_di_casa || items.find((i) => i.squadra_casa)?.nome_squadra || 'Squadra di casa'
+  const awayName =
+    referto.squadra_ospite || items.find((i) => !i.squadra_casa)?.nome_squadra || 'Squadra ospite'
+  const groups: TeamGroup<T>[] = [
+    { key: 'home', name: homeName, items: items.filter((i) => i.squadra_casa) },
+    { key: 'away', name: awayName, items: items.filter((i) => !i.squadra_casa) },
+  ]
+  return groups.filter((g) => g.items.length > 0)
+}
+
 function Detail({ referto }: DetailProps) {
   if (!referto) {
     return <p className="text-muted mb-0">Referto non trovato.</p>
   }
 
   const meta = [formatDate(referto.data), referto.orario, referto.localita].filter(Boolean).join(' · ')
-  const subsGroups = [
-    {
-      key: 'home',
-      name:
-        referto.squadra_di_casa ||
-        referto.sostituzioni.find((s) => s.squadra_casa)?.nome_squadra ||
-        'Squadra di casa',
-      items: referto.sostituzioni.filter((s) => s.squadra_casa),
-    },
-    {
-      key: 'away',
-      name:
-        referto.squadra_ospite ||
-        referto.sostituzioni.find((s) => !s.squadra_casa)?.nome_squadra ||
-        'Squadra ospite',
-      items: referto.sostituzioni.filter((s) => !s.squadra_casa),
-    },
-  ].filter((g) => g.items.length > 0)
+  const goalGroups = groupByTeam(referto, referto.goals)
+  const subsGroups = groupByTeam(referto, referto.sostituzioni)
+  const sanctionGroups = groupByTeam(referto, referto.sanzioni)
 
   return (
     <div>
@@ -83,30 +93,31 @@ function Detail({ referto }: DetailProps) {
         {referto.goals.length === 0 ? (
           <p className="text-muted small mb-0">Nessun marcatore.</p>
         ) : (
-          <div className="table-responsive">
-            <table className="table detail-table">
-              <thead>
-                <tr>
-                  <th>Squadra</th>
-                  <th>Campo</th>
-                  <th>Tempo</th>
-                  <th>Minuto</th>
-                  <th>Rigore</th>
-                </tr>
-              </thead>
-              <tbody>
-                {referto.goals.map((g, i) => (
-                  <tr key={i}>
-                    <td>{g.nome_squadra}</td>
-                    <td>{g.squadra_casa ? 'Casa' : 'Ospite'}</td>
-                    <td>{g.tempo}</td>
-                    <td>{g.minuto}</td>
-                    <td>{g.rigore ? 'Sì' : 'No'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          goalGroups.map((group) => (
+            <div className="detail-group" key={group.key}>
+              <div className="detail-group-team">{group.name}</div>
+              <div className="table-responsive">
+                <table className="table detail-table">
+                  <thead>
+                    <tr>
+                      <th>Tempo</th>
+                      <th>Minuto</th>
+                      <th>Rigore</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {group.items.map((g, i) => (
+                      <tr key={i}>
+                        <td>{g.tempo}</td>
+                        <td>{g.minuto}</td>
+                        <td>{g.rigore ? 'Sì' : 'No'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ))
         )}
       </section>
 
@@ -116,8 +127,8 @@ function Detail({ referto }: DetailProps) {
           <p className="text-muted small mb-0">Nessuna sostituzione.</p>
         ) : (
           subsGroups.map((group) => (
-            <div className="subs-group" key={group.key}>
-              <div className="subs-team">{group.name}</div>
+            <div className="detail-group" key={group.key}>
+              <div className="detail-group-team">{group.name}</div>
               <div className="table-responsive">
                 <table className="table detail-table">
                   <thead>
@@ -154,39 +165,38 @@ function Detail({ referto }: DetailProps) {
         {referto.sanzioni.length === 0 ? (
           <p className="text-muted small mb-0">Nessuna sanzione.</p>
         ) : (
-          <div className="table-responsive">
-            <table className="table detail-table">
-              <thead>
-                <tr>
-                  <th>Tipo</th>
-                  <th>Nome</th>
-                  <th>Squadra</th>
-                  <th>Campo</th>
-                  <th>Tempo</th>
-                  <th>Minuto</th>
-                  <th>Motivo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {referto.sanzioni.map((s, i) => (
-                  <tr key={i}>
-                    <td>{s.ammonizione ? 'Ammonizione' : 'Espulsione'}</td>
-                    <td>
-                      {s.numero} {s.nome_}
-                    </td>
-                    <td>{s.nome_squadra}</td>
-                    <td>{s.squadra_casa ? 'Casa' : 'Ospite'}</td>
-                    <td>{s.tempo}</td>
-                    <td>{s.minuto}</td>
-                    <td>
-                      {s.motivo_macro}
-                      {s.motivo_micro && ` — ${s.motivo_micro}`}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          sanctionGroups.map((group) => (
+            <div className="detail-group" key={group.key}>
+              <div className="detail-group-team">{group.name}</div>
+              <div className="table-responsive">
+                <table className="table detail-table">
+                  <thead>
+                    <tr>
+                      <th>Tipo</th>
+                      <th>Nome</th>
+                      <th>Tempo</th>
+                      <th>Minuto</th>
+                      <th>Motivo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {group.items.map((s, i) => (
+                      <tr key={i}>
+                        <td>{s.ammonizione ? 'Ammonizione' : 'Espulsione'}</td>
+                        <td>{[s.numero, s.nome_].filter(Boolean).join(' ')}</td>
+                        <td>{s.tempo}</td>
+                        <td>{s.minuto}</td>
+                        <td>
+                          {s.motivo_macro}
+                          {s.motivo_micro && ` — ${s.motivo_micro}`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ))
         )}
       </section>
     </div>
