@@ -8,6 +8,7 @@ import { DataFileError, findReferto, readReferti, savePreRestoreCopy, writeRefer
 import { extractFromPdf } from './scrape.ts'
 import type { ScrapedReferto } from './scrape.ts'
 import { validateRefertoInput, validateRefertiFile } from './validation.ts'
+import { parseBackupCsv, serializeBackupCsv } from '../src/lib/backupCsv.ts'
 import type { Referto } from '../src/types.ts'
 
 export const DEFAULT_DIST_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
@@ -204,14 +205,12 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
       res.status(400).json({ error: 'Nessun file di backup allegato' })
       return
     }
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(req.file.buffer.toString('utf8'))
-    } catch {
-      res.status(400).json({ error: 'Il file di backup non è un JSON valido' })
+    const parsed = parseBackupCsv(req.file.buffer.toString('utf8'))
+    if (!parsed.ok) {
+      res.status(400).json({ error: `Il file di backup non è valido: ${parsed.error}` })
       return
     }
-    const result = validateRefertiFile(parsed)
+    const result = validateRefertiFile(parsed.value)
     if (!result.ok) {
       res.status(400).json({ error: `Il file di backup non è valido: ${result.error}` })
       return
@@ -224,8 +223,9 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
   app.get('/api/backup', (_req, res) => {
     const file = readReferti()
     const date = new Date().toISOString().slice(0, 10)
-    res.setHeader('Content-Disposition', `attachment; filename="diree-backup-${date}.json"`)
-    res.json(file)
+    res.setHeader('Content-Disposition', `attachment; filename="diree-backup-${date}.csv"`)
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+    res.send(serializeBackupCsv(file))
   })
 
   app.use('/api', (_req, res) => {

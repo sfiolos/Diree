@@ -5,8 +5,10 @@ import { join } from 'node:path'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Referto } from '../src/types.ts'
+import { parseBackupCsv, serializeBackupCsv } from '../src/lib/backupCsv.ts'
 import { createApp } from './app.ts'
 import { getDataFile } from './storage.ts'
+import { validateRefertiFile } from './validation.ts'
 
 let server: Server
 let baseUrl: string
@@ -211,35 +213,50 @@ describe('API referti', () => {
 })
 
 describe('API backup', () => {
-  it('GET /api/backup esporta il file completo', async () => {
+  it('GET /api/backup esporta il file completo in CSV', async () => {
     await createReferto({ squadra_di_casa: 'Juventus' })
     await createReferto({ squadra_di_casa: 'Milan' })
     const res = await fetch(`${baseUrl}/api/backup`)
     expect(res.status).toBe(200)
-    expect(res.headers.get('content-disposition')).toMatch(/attachment; filename="diree-backup-\d{4}-\d{2}-\d{2}\.json"/)
-    const body = (await res.json()) as { version: string; referti: Referto[] }
-    expect(body.version).toBe('1.0.0')
-    expect(body.referti.map((r) => r.squadra_di_casa)).toEqual(['Juventus', 'Milan'])
+    expect(res.headers.get('content-type')).toContain('text/csv')
+    expect(res.headers.get('content-disposition')).toMatch(/attachment; filename="diree-backup-\d{4}-\d{2}-\d{2}\.csv"/)
+    const body = await res.text()
+    const parsed = parseBackupCsv(body)
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    const validated = validateRefertiFile(parsed.value)
+    expect(validated.ok).toBe(true)
+    if (!validated.ok) return
+    expect(validated.value.referti.map((r) => r.squadra_di_casa)).toEqual(['Juventus', 'Milan'])
   })
 
-  it('POST /api/backup ripristina un backup valido e salva la copia di sicurezza', async () => {
+  it('POST /api/backup ripristina un backup CSV valido e salva la copia di sicurezza', async () => {
     const existing = await createReferto({ squadra_di_casa: 'Esistente' })
 
+    const first = validRecord('r-1', {
+      goals: [{ nome_squadra: 'Juventus', squadra_casa: true, tempo: '1T', minuto: '10', rigore: true }],
+    })
     const second = validRecord('r-2')
     delete second.created_at
     delete second.updated_at
     second.extra = 'x'
-    const backup = { version: '1.0.0', referti: [validRecord('r-1'), second] }
+    const backup = serializeBackupCsv({
+      version: '1.0.0',
+      referti: [first, second] as unknown as Referto[],
+    })
 
     const res = await fetch(`${baseUrl}/api/backup`, {
       method: 'POST',
-      body: fileForm('backup', 'backup.json', JSON.stringify(backup)),
+      body: fileForm('backup', 'backup.csv', backup),
     })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ restored: 2, previousSaved: true })
 
     const list = await listReferti()
     expect(list.map((r) => r.id)).toEqual(['r-1', 'r-2'])
+    expect(list[0].goals).toEqual([
+      { nome_squadra: 'Juventus', squadra_casa: true, tempo: '1T', minuto: '10', rigore: true },
+    ])
     expect(list[1].created_at).toEqual(expect.any(String))
     expect('extra' in list[1]).toBe(false)
 
@@ -250,45 +267,52 @@ describe('API backup', () => {
   })
 
   it('POST /api/backup segnala previousSaved=false se non c\u2019erano dati', async () => {
-    const backup = { version: '1.0.0', referti: [validRecord('r-1')] }
+    const backup = serializeBackupCsv({
+      version: '1.0.0',
+      referti: [validRecord('r-1')] as unknown as Referto[],
+    })
     const res = await fetch(`${baseUrl}/api/backup`, {
       method: 'POST',
-      body: fileForm('backup', 'backup.json', JSON.stringify(backup)),
+      body: fileForm('backup', 'backup.csv', backup),
     })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ restored: 1, previousSaved: false })
     expect(existsSync(join(dataDir, 'referti.pre-restore.json'))).toBe(false)
   })
 
-  it('POST /api/backup rifiuta backup non validi senza toccare i dati', async () => {
+  it('POST /api/backup rifiuta backup non CSV o non validi senza toccare i dati', async () => {
     await createReferto()
 
-    const notJson = await fetch(`${baseUrl}/api/backup`, {
+    const jsonBackup = await fetch(`${baseUrl}/api/backup`, {
       method: 'POST',
-      body: fileForm('backup', 'backup.json', '{ non json'),
+      body: fileForm('backup', 'backup.json', JSON.stringify({ version: '1.0.0', referti: [] })),
     })
-    expect(notJson.status).toBe(400)
-    expect(((await notJson.json()) as { error: string }).error).toContain('JSON valido')
-
-    const noList = await fetch(`${baseUrl}/api/backup`, {
-      method: 'POST',
-      body: fileForm('backup', 'backup.json', JSON.stringify({ referti: 'no' })),
-    })
-    expect(noList.status).toBe(400)
-    expect(((await noList.json()) as { error: string }).error).toContain('referti')
+    expect(jsonBackup.status).toBe(400)
+    expect(((await jsonBackup.json()) as { error: string }).error).toContain('backup CSV')
 
     const badRecord = validRecord('r-1')
     delete badRecord.gol_casa
     const invalid = await fetch(`${baseUrl}/api/backup`, {
       method: 'POST',
-      body: fileForm('backup', 'backup.json', JSON.stringify({ referti: [badRecord] })),
+      body: fileForm(
+        'backup',
+        'backup.csv',
+        serializeBackupCsv({ version: '1.0.0', referti: [badRecord] as unknown as Referto[] }),
+      ),
     })
     expect(invalid.status).toBe(400)
-    expect(((await invalid.json()) as { error: string }).error).toContain('referti[0].gol_casa')
+    expect(((await invalid.json()) as { error: string }).error).toContain('gol_casa')
 
     const duplicate = await fetch(`${baseUrl}/api/backup`, {
       method: 'POST',
-      body: fileForm('backup', 'backup.json', JSON.stringify({ referti: [validRecord('r-1'), validRecord('r-1')] })),
+      body: fileForm(
+        'backup',
+        'backup.csv',
+        serializeBackupCsv({
+          version: '1.0.0',
+          referti: [validRecord('r-1'), validRecord('r-1')] as unknown as Referto[],
+        }),
+      ),
     })
     expect(duplicate.status).toBe(400)
     expect(((await duplicate.json()) as { error: string }).error).toContain('duplicato')

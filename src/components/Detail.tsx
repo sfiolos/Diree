@@ -102,15 +102,20 @@ function Detail({ referto }: DetailProps) {
                     <tr>
                       <th>Tempo</th>
                       <th>Minuto</th>
-                      <th>Rigore</th>
                     </tr>
                   </thead>
                   <tbody>
                     {group.items.map((g, i) => (
                       <tr key={i}>
                         <td>{g.tempo}</td>
-                        <td>{g.minuto}</td>
-                        <td>{g.rigore ? 'Sì' : 'No'}</td>
+                        <td>
+                          {g.minuto}
+                          {g.rigore && (
+                            <span className="goal-rigore" title="Rigore">
+                              (R)
+                            </span>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

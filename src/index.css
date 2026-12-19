@@ -234,6 +234,13 @@ body {
   margin-bottom: 4px;
 }
 
+.goal-rigore {
+  margin-left: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #6c757d;
+}
+
 /* ---- Categoria filter ---- */
 .categoria-filter {
   position: relative;
@@ -283,15 +290,6 @@ body {
   padding: 6px;
 }
 
-.export-menu-heading {
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #777;
-  padding: 6px 8px 4px;
-}
-
 .export-menu-item {
   display: flex;
   flex-direction: column;
@@ -321,12 +319,6 @@ body {
   font-size: 0.72rem;
   color: #6c757d;
   line-height: 1.25;
-}
-
-.export-menu-divider {
-  height: 1px;
-  background: var(--line);
-  margin: 6px 4px;
 }
 
 /* ---- Form ---- */

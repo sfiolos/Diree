@@ -13,7 +13,7 @@ Tutto resta **in locale**: i dati vivono in un file JSON sul tuo computer, nessu
 - **Elenco e dettaglio**: lista filtrabile per categoria, squadra e intervallo di date, con vista dettaglio e modifica
 - **Statistiche**: gol, cartellini e motivi di sanzione, calcolati sulle partite selezionate, con esportazione in PDF (elenco delle partite, numeri chiave e grafici)
 - **Esporta**: dal menu «Esporta» della lista puoi scaricare la lista visualizzata (rispetta i filtri e l'ordinamento attivi) in **CSV**, in **PDF sintetico** (data, partita, risultato, categoria) o in **PDF completo** (tutti i referti con goal, sostituzioni e sanzioni)
-- **Backup JSON**: dal menu «Esporta» scarichi un backup completo di tutti i dati e lo ripristini quando vuoi (prima del ripristino viene salvata una copia dei dati correnti)
+- **Backup CSV**: dal menu «Backup» scarichi un backup completo in CSV di tutti i dati (partite, goal, sostituzioni, sanzioni) e lo ripristini quando vuoi (prima del ripristino viene salvata una copia dei dati correnti)
 
 ---
 
@@ -62,10 +62,10 @@ L'app è disponibile su **http://localhost:4000**.
 - Al primo avvio il file viene creato automaticamente — non serve configurare nulla.
 - Ogni scrittura è **atomica** (file temporaneo + rinomina) e i dati vengono validati prima di essere salvati.
 - Se il file dati è danneggiato o non valido, Diree mostra un errore e **non lo sovrascrive**: nessuna lista vuota silenziosa che cancellerebbe i dati al salvataggio successivo.
-- **Backup**: dal tab «Le mie partite», apri il menu «Esporta» e scegli «Scarica backup JSON» per scaricare una copia completa. «Ripristina backup…» ricarica quel file (sovrascrive i dati attuali, con conferma) dopo aver salvato i dati precedenti in `data/referti.pre-restore.json`.
+- **Backup**: dal tab «Le mie partite», apri il menu «Backup» e scegli «Scarica backup CSV» per scaricare una copia completa in CSV. «Ripristina backup CSV…» ricarica quel file (sovrascrive i dati attuali, con conferma) dopo aver salvato i dati precedenti in `data/referti.pre-restore.json`.
 - Per spostarti su un altro computer, copia `data/referti.json` — è l'unico file che conta. Puoi anche copiarlo a mano invece di usare l'esportazione.
 
-> ⚠️ Non essendoci cloud, il backup è la tua unica rete di sicurezza. Scarica periodicamente il JSON.
+> ⚠️ Non essendoci cloud, il backup è la tua unica rete di sicurezza. Scarica periodicamente un backup CSV.
 
 ---
 
@@ -75,7 +75,7 @@ L'app è disponibile su **http://localhost:4000**.
 Diree/
 ├── src/                 Frontend React + TypeScript (Vite)
 │   ├── components/      Form, lista, dettaglio, statistiche, import PDF
-│   └── lib/             Statistiche, formattazione date, esportazioni CSV/PDF e relativi test
+│   └── lib/             Statistiche, formattazione date, esportazioni CSV/PDF, backup CSV e relativi test
 ├── server/
 │   ├── server.ts        Avvio del server (porta 4000)
 │   ├── app.ts           API Express: referti, scrape, backup
@@ -97,8 +97,8 @@ Diree/
 | `DELETE /api/referti/:id` | Elimina |
 | `POST /api/scrape` | Estrae i campi da un PDF (non salva nulla) |
 | `POST /api/scrape/batch` | Estrazione multipla con rilevamento duplicati |
-| `GET /api/backup` | Scarica il backup JSON completo |
-| `POST /api/backup` | Ripristina un backup JSON |
+| `GET /api/backup` | Scarica il backup CSV completo |
+| `POST /api/backup` | Ripristina un backup CSV |
 
 ---
 

@@ -117,6 +117,7 @@ function List({ referti, onChanged }: ListProps) {
   const [detailId, setDetailId] = useState<string | null>(null)
   const [showStats, setShowStats] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  const [backupOpen, setBackupOpen] = useState(false)
   const [dataMsg, setDataMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
   const backupInputRef = useRef<HTMLInputElement>(null)
 
@@ -168,6 +169,7 @@ function List({ referti, onChanged }: ListProps) {
 
   const handleExport = async (kind: 'csv' | 'pdf-minimal' | 'pdf-full') => {
     setExportOpen(false)
+    setBackupOpen(false)
     setDataMsg(null)
     const date = new Date().toISOString().slice(0, 10)
     try {
@@ -188,7 +190,7 @@ function List({ referti, onChanged }: ListProps) {
     setDataMsg(null)
     try {
       await downloadBackup()
-      setDataMsg({ kind: 'success', text: 'Backup scaricato.' })
+      setDataMsg({ kind: 'success', text: 'Backup CSV scaricato.' })
     } catch (e) {
       setDataMsg({ kind: 'error', text: e instanceof Error ? e.message : 'Errore durante il backup.' })
     }
@@ -196,7 +198,7 @@ function List({ referti, onChanged }: ListProps) {
 
   const handleBackupFile = async (file: File) => {
     setDataMsg(null)
-    if (!window.confirm('Il ripristino sovrascrive TUTTI i dati attuali con quelli del file di backup. Continuare?')) {
+    if (!window.confirm('Il ripristino sovrascrive TUTTI i dati attuali con quelli del file di backup CSV. Continuare?')) {
       return
     }
     try {
@@ -292,7 +294,10 @@ function List({ referti, onChanged }: ListProps) {
               className="btn btn-sm btn-primary"
               aria-haspopup="menu"
               aria-expanded={exportOpen}
-              onClick={() => setExportOpen((v) => !v)}
+              onClick={() => {
+                setBackupOpen(false)
+                setExportOpen((v) => !v)
+              }}
             >
               Esporta <span className="small ms-1">▾</span>
             </button>
@@ -300,9 +305,6 @@ function List({ referti, onChanged }: ListProps) {
               <>
                 <div className="dropdown-backdrop" onClick={() => setExportOpen(false)} />
                 <div className="export-menu-panel" role="menu">
-                  <div className="export-menu-heading">
-                    Partite visualizzate ({filtered.length})
-                  </div>
                   <button
                     type="button"
                     role="menuitem"
@@ -333,31 +335,50 @@ function List({ referti, onChanged }: ListProps) {
                     <span className="fw-semibold">Esporta PDF completo</span>
                     <span className="export-menu-desc">Tutti i referti: goal, sostituzioni e sanzioni</span>
                   </button>
-                  <div className="export-menu-divider" />
-                  <div className="export-menu-heading">Backup dati</div>
+                </div>
+              </>
+            )}
+          </div>
+          <div className="export-menu">
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary"
+              aria-haspopup="menu"
+              aria-expanded={backupOpen}
+              onClick={() => {
+                setExportOpen(false)
+                setBackupOpen((v) => !v)
+              }}
+            >
+              Backup <span className="small ms-1">▾</span>
+            </button>
+            {backupOpen && (
+              <>
+                <div className="dropdown-backdrop" onClick={() => setBackupOpen(false)} />
+                <div className="export-menu-panel" role="menu">
                   <button
                     type="button"
                     role="menuitem"
                     className="export-menu-item"
                     onClick={() => {
-                      setExportOpen(false)
+                      setBackupOpen(false)
                       void handleBackupExport()
                     }}
                   >
-                    <span className="fw-semibold">Scarica backup JSON</span>
-                    <span className="export-menu-desc">Copia completa di tutti i referti</span>
+                    <span className="fw-semibold">Scarica backup CSV</span>
+                    <span className="export-menu-desc">Copia completa di tutti i referti (goal, sostituzioni, sanzioni)</span>
                   </button>
                   <button
                     type="button"
                     role="menuitem"
                     className="export-menu-item"
                     onClick={() => {
-                      setExportOpen(false)
+                      setBackupOpen(false)
                       backupInputRef.current?.click()
                     }}
                   >
-                    <span className="fw-semibold">Ripristina backup…</span>
-                    <span className="export-menu-desc">Sostituisce i dati attuali con un file di backup</span>
+                    <span className="fw-semibold">Ripristina backup CSV…</span>
+                    <span className="export-menu-desc">Sostituisce i dati attuali con un file di backup CSV</span>
                   </button>
                 </div>
               </>
@@ -366,7 +387,7 @@ function List({ referti, onChanged }: ListProps) {
           <input
             ref={backupInputRef}
             type="file"
-            accept="application/json,.json"
+            accept="text/csv,.csv"
             className="d-none"
             onChange={(e) => {
               const f = e.target.files?.[0]
