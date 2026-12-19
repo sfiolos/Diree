@@ -42,6 +42,22 @@ Poi apri **http://localhost:5173** nel browser.
 
 `npm run dev` avvia due processi con un solo comando: il backend Node (porta 4000) e il frontend Vite (porta 5173, con proxy sulle API).
 
+### Avvio con un doppio clic (Windows)
+
+Dalla cartella del progetto, la prima volta esegui:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\crea-collegamento.ps1
+```
+
+Viene creato sul Desktop il collegamento **«Diree»** (icona blu con la D). Da lì in poi
+basta un **doppio clic** sull'icona: `scripts\avvia.ps1` (lanciato in modo silenzioso da
+`scripts\avvia.vbs`) ricompila il frontend solo se i sorgenti sono cambiati, salva una
+copia di sicurezza dei dati in `data\backups\` (ultime 30, una per avvio), avvia il server
+su **http://localhost:4000** e apre il browser. Se il server è già in esecuzione, si limita
+ad aprire il browser. Per fermare il server chiudi la finestra minimizzata
+«Diree server» nella barra delle applicazioni. Log di avvio in `data\avvio.log`.
+
 ### Modalità produzione (opzionale)
 
 Per far girare tutto con un solo processo e una sola porta:
